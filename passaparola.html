@@ -20,7 +20,7 @@ body{height:100dvh;overflow:hidden;background:radial-gradient(circle at 50% 25%,
 #heard{color:#a5b4d8;font-size:2.2vh;margin-top:1vh}
 #fb{font-size:3vh;font-weight:900;margin-top:1vh}
 .ctl{display:grid;grid-template-columns:1fr 1fr;gap:1.2vh}
-button,select{font:800 2.5vh system-ui;border:0;border-radius:2vh;padding:1.8vh;color:#fff;background:var(--card);cursor:pointer}
+button{font:800 2.5vh system-ui;border:0;border-radius:2vh;padding:1.8vh;color:#fff;background:var(--card);cursor:pointer}
 button:disabled{opacity:.4}
 .wide{grid-column:1/-1}
 #mic{background:#2563eb;font-size:3.4vh;padding:3vh;touch-action:none}
@@ -30,9 +30,7 @@ button:disabled{opacity:.4}
 h1{font-size:6vh}.hide{display:none!important}
 </style></head><body>
 <div id="start" class="ov"><h1>PASSAPAROLA</h1><p id="status">Sorular yükleniyor…</p>
-<select id="set"></select>
-<select id="dur"><option value="120">2 dakika</option><option value="180" selected>3 dakika</option><option value="300">5 dakika</option></select>
-<button id="go" class="ok" disabled>OYUNU BAŞLAT</button></div>
+<button id="retry" class="ok hide">Tekrar dene</button></div>
 <div id="end" class="ov hide"><h1>Süre / Tur Bitti</h1><h1 id="res"></h1><button id="again" class="ok">YENİ OYUN</button></div>
 
 <div class="top"><span id="score">✔ 0</span><span id="time">03:00</span></div>
@@ -45,38 +43,56 @@ h1{font-size:6vh}.hide{display:none!important}
 
 <script>
 const API="https://script.google.com/macros/s/AKfycby8-UC2AixKuQTggcGbBEEpHx8j04gLveYY61vrJnPDeB9w2tjJAidJ2hXdOBeQyQCxRw/exec";
-const DEMO=[["A", "Ülkemiz topraklarının büyük bölümünü oluşturan yarımadanın adı nedir?", "Anadolu"], ["B", "Devletin bir yıllık gelir ve gider planına ne denir?", "Bütçe"], ["C", "Yeryüzünü ve insanın çevresiyle etkileşimini inceleyen bilim dalı.", "Coğrafya"], ["Ç", "Konya yakınlarında bulunan, Anadolu'nun en eski yerleşim yerlerinden biri.", "Çatalhöyük"], ["D", "Halkın kendi kendini yönetmesine dayanan yönetim anlayışı.", "Demokrasi"], ["E", "Dünya'yı iki eşit yarım küreye ayıran hayali çizgi.", "Ekvator"], ["F", "Dicle ile birlikte Mezopotamya'yı sulayan nehir.", "Fırat"], ["G", "İnsanların yaşadıkları yeri bırakıp başka bir yere yerleşmesi.", "Göç"], ["H", "Yeryüzünün belli oranda küçültülerek düzleme aktarılmış hâli.", "Harita"], ["I", "Akarsuların büyük olanlarına verilen ad.", "Irmak"], ["İ", "Geniş bir bölgede uzun yıllar görülen ortalama hava durumu.", "İklim"], ["J", "Yer kabuğunun yapısını ve geçirdiği değişimleri inceleyen bilim.", "Jeoloji"], ["K", "Bir milletin ürettiği maddi ve manevi değerlerin bütünü.", "Kültür"], ["L", "Parayı ilk kez kullanan Anadolu uygarlığı.", "Lidyalılar|Lidya"], ["M", "Kutup noktalarını birleştiren hayali yarım çemberler.", "Meridyen|Meridyenler"], ["N", "Belirli bir yerde yaşayan insan sayısı.", "Nüfus"], ["O", "II. Köktürk Devleti'nden kalan ünlü yazıtlar hangi adla anılır?", "Orhun|Orhun Yazıtları|Orhun Abideleri"], ["Ö", "Köktürklerin kutsal saydığı başkent bölgesi.", "Ötüken"], ["P", "Yön bulmaya yarayan, iğnesi kuzeyi gösteren araç.", "Pusula"], ["R", "Basınç farkı nedeniyle oluşan yatay hava hareketi.", "Rüzgâr"], ["S", "Yazıyı ilk kez kullanan Mezopotamya uygarlığı.", "Sümerler|Sümer"], ["Ş", "Nüfusun kalabalık, sanayi ve ticaretin gelişmiş olduğu yerleşme.", "Şehir"], ["T", "Geçmişteki olayları yer ve zaman göstererek inceleyen bilim.", "Tarih"], ["U", "Yerleşik hayata geçip matbaayı kullanan Türk devleti.", "Uygurlar|Uygur|Uygur Devleti"], ["Ü", "İhtiyaçları karşılamak için mal ve hizmet ortaya koyma.", "Üretim"], ["V", "Kamu hizmetleri için devletin vatandaşlardan aldığı para.", "Vergi"], ["Y", "Kanun yapma gücüne ne denir?", "Yasama"], ["Z", "Akdeniz ve Ege'de yetişen, meyvesinden yağ çıkarılan ağaç.", "Zeytin"]].map(a=>({set:"Demo",harf:a[0],soru:a[1],cevap:a[2]}));
+const DUR=180;
 const $=id=>document.getElementById(id), ABC="ABCÇDEFGHIİJKLMNOÖPRSŞTUÜVYZ";
-let all=[],qs=[],st=[],i=0,left=180,timer,locked=true,rec=null,held=false,heard=[];
+let all=[],qs=[],st=[],i=0,left=DUR,timer,locked=true,rec=null,held=false,heard=[];
 
 const norm=s=>String(s).toLocaleLowerCase("tr-TR").replace(/â/g,"a").replace(/î/g,"i").replace(/û/g,"u").replace(/['’]/g,"").replace(/[^a-zçğıöşü0-9]+/g," ").trim();
 function matches(said,ans){
   const s=norm(said), words=s.split(" ");
-  return ans.split("|").map(norm).filter(Boolean).some(a=>
+  return ans.split(/[,;|]/).map(norm).filter(Boolean).some(a=>
     (" "+s+" ").includes(" "+a+" ") || s.replace(/ /g,"")===a.replace(/ /g,"") ||
     (a.length>3 && words.some(w=>w.startsWith(a)&&w.length-a.length<=4)));
 }
 
+// Sütun adlarındaki büyük/küçük harf ve satır biçimi farklarını tolere eder
+function parse(d){
+  let rows=Array.isArray(d)?d:d.sorular||d.questions||d.data||[];
+  if(Array.isArray(rows[0])){
+    let head=rows[0].map(h=>String(h).trim().toLocaleLowerCase("tr-TR"));
+    if(head.includes("soru")) rows=rows.slice(1);
+    else head=rows[0].length>3?["set","harf","soru","cevap"]:["harf","soru","cevap"];
+    rows=rows.map(r=>Object.fromEntries(head.map((h,k)=>[h,r[k]])));
+  }
+  return rows.map(r=>{
+    const o={}; for(const k in r) o[k.trim().toLocaleLowerCase("tr-TR")]=String(r[k]??"").trim();
+    return {harf:(o.harf||"").toLocaleUpperCase("tr-TR"),soru:o.soru,cevap:o.cevap};
+  }).filter(q=>q.harf&&q.soru&&q.cevap);
+}
+
 async function load(){
+  $("retry").classList.add("hide"); $("status").textContent="Sorular yükleniyor…";
   try{
-    const d=await (await fetch(API)).json();
-    if(d.status!=="ok"||!d.sorular.length) throw 0;
-    all=d.sorular; $("status").textContent=all.length+" soru Sheets'ten yüklendi";
-  }catch(e){ all=DEMO; $("status").textContent="Sheets'e bağlanılamadı: DEMO sorular açık"; }
-  $("set").replaceChildren(...[...new Set(all.map(q=>q.set))].map(s=>new Option(s,s)));
-  $("go").disabled=false;
+    const res=await fetch(API,{cache:"no-store"}), text=await res.text();
+    let d;
+    try{ d=JSON.parse(text) }catch(e){ throw new Error("Bağlantı soru verisi yerine bir web sayfası döndürdü. Apps Script dağıtımında erişimi \"Herkes\" yapın ve doGet fonksiyonunu kontrol edin.") }
+    all=parse(d);
+    if(!all.length) throw new Error("Veri geldi ama soru bulunamadı. Gelen: "+text.slice(0,150));
+    start();
+  }catch(e){
+    $("status").textContent=e instanceof TypeError?"Bağlantı engellendi veya internet yok. Apps Script erişimi \"Herkes\" olmalı.":e.message;
+    $("retry").classList.remove("hide");
+  }
 }
 
 function start(){
-  const pool=all.filter(q=>q.set===$("set").value);
-  qs=[...ABC].map(h=>{const c=pool.filter(q=>q.harf===h);return c[Math.floor(Math.random()*c.length)]}).filter(Boolean);
-  if(!qs.length){$("status").textContent="Bu sette uygun soru yok, Harf sütununu kontrol edin.";return}
-  st=qs.map(()=>""); i=0; left=+$("dur").value;
+  qs=[...ABC].map(h=>{const c=all.filter(q=>q.harf===h);return c[Math.floor(Math.random()*c.length)]}).filter(Boolean);
+  if(!qs.length){$("status").textContent="Harf sütununda geçerli harf yok.";return}
+  st=qs.map(()=>""); i=0; left=DUR;
   $("wheel").querySelectorAll(".dot").forEach(d=>d.remove());
   qs.forEach((q,k)=>{const d=document.createElement("div"),a=k/qs.length*2*Math.PI-Math.PI/2;
     d.className="dot";d.textContent=q.harf;d.style.left=50+45*Math.cos(a)+"%";d.style.top=50+45*Math.sin(a)+"%";$("wheel").append(d)});
   $("start").classList.add("hide");
-  document.documentElement.requestFullscreen?.().catch(()=>{});
   show(); clock(); clearInterval(timer);
   timer=setInterval(()=>{if(locked)return; left--; clock(); if(left<=0)finish()},1000);
 }
@@ -96,7 +112,7 @@ function answer(s){
   locked=true;
   if(s==="pass"){mark("pass","PAS","var(--y)");return setTimeout(move,900)}
   if(s==="correct"){mark("correct","DOĞRU!","var(--g)");return setTimeout(move,1200)}
-  mark("wrong","YANLIŞ! Cevap: "+qs[i].cevap.split("|")[0],"var(--r)");
+  mark("wrong","YANLIŞ! Cevap: "+qs[i].cevap.split(/[,;|]/)[0].trim(),"var(--r)");
   $("play").classList.add("hide"); $("judge").classList.remove("hide");
 }
 function move(){
@@ -115,6 +131,7 @@ function finish(){
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 function down(e){
   e.preventDefault(); if(locked||rec)return;
+  if(!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(()=>{});
   if(!SR){$("heard").textContent="Bu tarayıcı ses tanımıyor. Chrome ile açın.";return}
   $("mic").setPointerCapture?.(e.pointerId);
   held=true; heard=[]; rec=new SR(); rec.lang="tr-TR"; rec.interimResults=true; rec.continuous=true; rec.maxAlternatives=3;
@@ -143,7 +160,7 @@ $("pass").onclick=()=>{if(!locked){rec?.abort();answer("pass")}};
 $("fix").onclick=()=>{mark("correct","DOĞRU!","var(--g)");$("judge").classList.add("hide");setTimeout(move,900)};
 $("next").onclick=()=>{$("judge").classList.add("hide");move()};
 $("quit").onclick=finish;
-$("go").onclick=start;
-$("again").onclick=()=>{$("end").classList.add("hide");$("start").classList.remove("hide")};
+$("retry").onclick=load;
+$("again").onclick=()=>{$("end").classList.add("hide");start()};
 load();
 </script></body></html>
