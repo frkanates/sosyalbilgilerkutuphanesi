@@ -28,6 +28,14 @@ button:disabled{opacity:.4}
 .ok{background:#15803d}.pas{background:#a16207}
 .ov{position:fixed;inset:0;z-index:9;background:#090e22f5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3vh;text-align:center;padding:5vw}
 h1{font-size:6vh}.hide{display:none!important}
+@media (orientation:portrait){.top,.box,.ctl{width:100%}}
+@media (orientation:landscape){
+  body{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;grid-template-areas:"wheel top" "wheel box" "wheel ctl";align-items:center;gap:2vh 3vw}
+  .top,.box,.ctl{width:100%}
+  .top{grid-area:top}.box{grid-area:box;align-self:stretch}.ctl{grid-area:ctl}
+  #wheel{grid-area:wheel;--s:min(90vh,52vw)}
+  #q{font-size:5vh}#heard{font-size:3vh}#fb{font-size:4.5vh}
+}
 </style></head><body>
 <div id="start" class="ov"><h1>PASSAPAROLA</h1><p id="status">Sorular yükleniyor…</p>
 <button id="retry" class="ok hide">Tekrar dene</button></div>
@@ -39,13 +47,13 @@ h1{font-size:6vh}.hide{display:none!important}
 <div class="ctl" id="play">
 <button id="mic" class="wide">🎤 BASILI TUT, KONUŞ</button>
 <button id="pass" class="pas">PAS</button><button id="quit">Oyunu Bitir</button></div>
-<div class="ctl hide" id="judge"><button id="fix" class="ok">✔ Doğru say</button><button id="next">Devam ▶</button></div>
+<div class="ctl hide" id="judge"><button id="fix" class="pas">🎤 Tekrar söyle</button><button id="next">Devam ▶</button></div>
 
 <script>
 const API="https://script.google.com/macros/s/AKfycby8-UC2AixKuQTggcGbBEEpHx8j04gLveYY61vrJnPDeB9w2tjJAidJ2hXdOBeQyQCxRw/exec";
 const DUR=180;
 const $=id=>document.getElementById(id), ABC="ABCÇDEFGHIİJKLMNOÖPRSŞTUÜVYZ";
-let all=[],qs=[],st=[],i=0,left=DUR,timer,locked=true,rec=null,held=false,heard=[];
+let all=[],qs=[],st=[],i=0,left=DUR,timer,locked=true,rec=null,held=false,heard=[],tekrar=false;
 
 const norm=s=>String(s).toLocaleLowerCase("tr-TR").replace(/â/g,"a").replace(/î/g,"i").replace(/û/g,"u").replace(/['’]/g,"").replace(/[^a-zçğıöşü0-9]+/g," ").trim();
 function matches(said,ans){
@@ -102,7 +110,7 @@ function paint(){
   $("score").textContent="✔ "+st.filter(s=>s==="correct").length;
 }
 function show(){
-  locked=false; $("q").textContent=qs[i].soru; $("big").textContent=qs[i].harf;
+  locked=false; tekrar=false; $("q").textContent=qs[i].soru; $("big").textContent=qs[i].harf;
   $("heard").textContent=$("fb").textContent=""; $("play").classList.remove("hide"); $("judge").classList.add("hide"); paint();
 }
 function mark(s,msg,color){
@@ -112,9 +120,11 @@ function answer(s){
   locked=true;
   if(s==="pass"){mark("pass","PAS","var(--y)");return setTimeout(move,900)}
   if(s==="correct"){mark("correct","DOĞRU!","var(--g)");return setTimeout(move,1200)}
-  mark("wrong","YANLIŞ! Cevap: "+qs[i].cevap.split(/[,;|]/)[0].trim(),"var(--r)");
+  mark("wrong",tekrar?"YANLIŞ! "+dogru():"YANLIŞ! Bir hakkın daha var.","var(--r)");
+  $("fix").classList.toggle("hide",tekrar); $("next").classList.toggle("wide",tekrar);
   $("play").classList.add("hide"); $("judge").classList.remove("hide");
 }
+const dogru=()=>"Cevap: "+qs[i].cevap.split(/[,;|]/)[0].trim();
 function move(){
   if($("end").classList.contains("hide")===false)return;
   for(const want of ["","pass"])
@@ -134,11 +144,11 @@ function down(e){
   if(!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(()=>{});
   if(!SR){$("heard").textContent="Bu tarayıcı ses tanımıyor. Chrome ile açın.";return}
   $("mic").setPointerCapture?.(e.pointerId);
-  held=true; heard=[]; rec=new SR(); rec.lang="tr-TR"; rec.interimResults=true; rec.continuous=true; rec.maxAlternatives=3;
+  held=true; heard=[]; rec=new SR(); rec.lang="tr-TR"; rec.interimResults=true; rec.continuous=true; rec.maxAlternatives=5;
   let error="";
   rec.onresult=ev=>{
     const r=[...ev.results];
-    heard=[0,1,2].map(a=>r.map(x=>(x[a]||x[0]).transcript).join(" "));
+    heard=[0,1,2,3,4].map(a=>r.map(x=>(x[a]||x[0]).transcript).join(" "));
     $("heard").textContent="Duyulan: "+heard[0];
   };
   rec.onerror=ev=>error=ev.error;
@@ -157,8 +167,16 @@ $("mic").addEventListener("pointerdown",down);
 ["pointerup","pointercancel"].forEach(t=>$("mic").addEventListener(t,up));
 $("mic").oncontextmenu=e=>e.preventDefault();
 $("pass").onclick=()=>{if(!locked){rec?.abort();answer("pass")}};
-$("fix").onclick=()=>{mark("correct","DOĞRU!","var(--g)");$("judge").classList.add("hide");setTimeout(move,900)};
-$("next").onclick=()=>{$("judge").classList.add("hide");move()};
+$("fix").onclick=()=>{ // ikinci ve son hak
+  tekrar=true; mark("","","");
+  $("heard").textContent="Butona basılı tutup tekrar söyle.";
+  $("judge").classList.add("hide"); $("play").classList.remove("hide"); locked=false;
+};
+$("next").onclick=()=>{
+  $("judge").classList.add("hide");
+  if(tekrar) return move();
+  $("fb").textContent="YANLIŞ! "+dogru(); setTimeout(move,1500); // hak kullanılmadıysa cevabı göster
+};
 $("quit").onclick=finish;
 $("retry").onclick=load;
 $("again").onclick=()=>{$("end").classList.add("hide");start()};
