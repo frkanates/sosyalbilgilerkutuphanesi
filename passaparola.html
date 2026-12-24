@@ -181,11 +181,11 @@ function down(e){
   if(!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(()=>{});
   if(!SR){$("heard").textContent="Bu tarayıcı ses tanımıyor. Chrome ile açın.";return}
   $("mic").setPointerCapture?.(e.pointerId);
-  held=true; heard=[]; rec=new SR(); rec.lang="tr-TR"; rec.interimResults=true; rec.continuous=true; rec.maxAlternatives=5;
+  held=true; heard=[]; rec=new SR(); rec.lang="tr-TR"; rec.interimResults=true; rec.continuous=true; rec.maxAlternatives=1;
   let error="";
   rec.onresult=ev=>{
     const r=[...ev.results];
-    heard=[0,1,2,3,4].map(a=>r.map(x=>(x[a]||x[0]).transcript).join(" "));
+    heard=[0].map(a=>r.map(x=>(x[a]||x[0]).transcript).join(" "));
     $("heard").textContent="Duyulan: "+heard[0];
   };
   rec.onerror=ev=>error=ev.error;
