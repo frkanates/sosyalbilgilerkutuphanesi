@@ -36,10 +36,18 @@ h1{font-size:6vh}.hide{display:none!important}
   #wheel{grid-area:wheel;--s:min(90vh,52vw)}
   #q{font-size:5vh}#heard{font-size:3vh}#fb{font-size:4.5vh}
 }
+#end{gap:2vh;justify-content:safe center;overflow:auto}
+input{font:700 2.8vh system-ui;padding:1.4vh;border-radius:2vh;border:2px solid var(--line);background:var(--card);color:#fff;width:min(55vw,40vh);user-select:text;-webkit-user-select:text}
+#top5{font-size:3vh;line-height:1.7;text-align:left;padding-left:2em}
+#msg{font-size:2.4vh;margin:1vh}
 </style></head><body>
 <div id="start" class="ov"><h1>PASSAPAROLA</h1><p id="status">Sorular yükleniyor…</p>
+<div id="isim" class="hide"><input id="ad" maxlength="20" placeholder="Adın" autocomplete="off"> <button id="basla" class="ok">Başla</button></div>
 <button id="retry" class="ok hide">Tekrar dene</button></div>
-<div id="end" class="ov hide"><h1>Süre / Tur Bitti</h1><h1 id="res"></h1><button id="again" class="ok">YENİ OYUN</button></div>
+<div id="end" class="ov hide"><h1>Süre / Tur Bitti</h1><h1 id="res"></h1><div id="rank" class="hide">
+<button id="kaydet" class="pas hide">Tekrar kaydet</button>
+<p id="msg"></p><ol id="top5"></ol></div>
+<button id="again" class="ok">YENİ OYUN</button></div>
 
 <div class="top"><span id="score">✔ 0</span><span id="time">03:00</span></div>
 <div id="wheel"><div id="big"></div></div>
@@ -52,6 +60,8 @@ h1{font-size:6vh}.hide{display:none!important}
 <script>
 const API="https://script.google.com/macros/s/AKfycby8-UC2AixKuQTggcGbBEEpHx8j04gLveYY61vrJnPDeB9w2tjJAidJ2hXdOBeQyQCxRw/exec";
 const DUR=180;
+const OKUL=new URLSearchParams(location.search).has("tasokul"); // sıralama yalnızca ?tasokul ile
+let skor=null;
 const $=id=>document.getElementById(id), ABC="ABCÇDEFGHIİJKLMNOÖPRSŞTUÜVYZ";
 let all=[],qs=[],st=[],i=0,left=DUR,timer,locked=true,rec=null,held=false,heard=[],tekrar=false;
 
@@ -86,13 +96,23 @@ async function load(){
     try{ d=JSON.parse(text) }catch(e){ throw new Error("Bağlantı soru verisi yerine bir web sayfası döndürdü. Apps Script dağıtımında erişimi \"Herkes\" yapın ve doGet fonksiyonunu kontrol edin.") }
     all=parse(d);
     if(!all.length) throw new Error("Veri geldi ama soru bulunamadı. Gelen: "+text.slice(0,150));
-    start();
+    hazir();
   }catch(e){
     $("status").textContent=e instanceof TypeError?"Bağlantı engellendi veya internet yok. Apps Script erişimi \"Herkes\" olmalı.":e.message;
     $("retry").classList.remove("hide");
   }
 }
 
+function hazir(){ // sıralama açıksa önce isim, değilse doğrudan oyun
+  if(!OKUL) return start();
+  $("start").classList.remove("hide"); $("status").textContent="Adını yaz ve başla";
+  $("ad").value=""; $("isim").classList.remove("hide");
+}
+function basla(){
+  if(!$("ad").value.trim()){$("status").textContent="Önce adını yaz.";return}
+  $("ad").blur(); document.documentElement.requestFullscreen?.().catch(()=>{});
+  start();
+}
 function start(){
   qs=[...ABC].map(h=>{const c=all.filter(q=>q.harf===h);return c[Math.floor(Math.random()*c.length)]}).filter(Boolean);
   if(!qs.length){$("status").textContent="Harf sütununda geçerli harf yok.";return}
@@ -131,11 +151,28 @@ function move(){
     for(let k=1;k<=qs.length;k++){const n=(i+k)%qs.length;if(st[n]===want){i=n;return show()}}
   finish();
 }
-function finish(){
+async function siralama(ek){
+  const r=await (await fetch(API+"?"+new URLSearchParams(ek),{cache:"no-store"})).json();
+  if(!Array.isArray(r.liste)) throw 0;
+  $("top5").replaceChildren(...r.liste.map(x=>{const li=document.createElement("li");
+    li.textContent=`${x.ad} · ${x.dogru} doğru · ${x.sure} sn`; return li}));
+}
+async function kaydet(){
+  const k=skor;
+  $("kaydet").classList.add("hide"); $("msg").textContent="Kaydediliyor…"; $("top5").replaceChildren();
+  try{
+    await siralama({islem:"kaydet",...k});
+    if(k===skor) $("msg").textContent=`${k.ad}: ${k.dogru} doğru, ${k.sure} sn · İLK 5`;
+  }catch(e){ if(k===skor){$("msg").textContent="Kaydedilemedi."; $("kaydet").classList.remove("hide")} }
+}
+function finish(quit){
   clearInterval(timer); locked=true; rec?.abort(); rec=null;
   const n=s=>st.filter(x=>x===s).length;
   $("res").textContent=`🟢 ${n("correct")}   🟡 ${n("pass")}   🔴 ${n("wrong")}`;
   $("end").classList.remove("hide");
+  if(!OKUL)return;
+  skor={ad:$("ad").value.trim(),dogru:n("correct"),sure:quit===true?DUR:DUR-Math.max(left,0)}; // yarıda bırakan tam süre alır
+  $("rank").classList.remove("hide"); kaydet();
 }
 
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
@@ -177,8 +214,11 @@ $("next").onclick=()=>{
   if(tekrar) return move();
   $("fb").textContent="YANLIŞ! "+dogru(); setTimeout(move,1500); // hak kullanılmadıysa cevabı göster
 };
-$("quit").onclick=finish;
+$("quit").onclick=()=>finish(true);
+$("kaydet").onclick=kaydet;
+$("basla").onclick=basla;
+$("ad").onkeydown=e=>{if(e.key==="Enter")basla()};
 $("retry").onclick=load;
-$("again").onclick=()=>{$("end").classList.add("hide");start()};
+$("again").onclick=()=>{$("end").classList.add("hide");hazir()};
 load();
 </script></body></html>
